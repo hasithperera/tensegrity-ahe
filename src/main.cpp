@@ -6,7 +6,8 @@
 #include <WiFiUdp.h>
 #include <PID_v1.h>
 
-
+#include <ArduinoMqttClient.h>
+#include <Arduino_LSM6DS3.h>
 
 // put function declarations here:
 
@@ -51,12 +52,91 @@ PID mypid_a(&Input_a, &Output_a, &Setpoint_a, Kp, Ki, Kd, DIRECT);
 PID mypid_b(&Input_b, &Output_b, &Setpoint_b, Kp, Ki, Kd, DIRECT);
 
 WiFiUDP udp;
+
+WiFiClient wifiClient;
+MqttClient mqttClient(wifiClient);
+
 char packet[12];
+
+const char broker[] = "192.168.0.100";
+int port= 1883; 
+char topic[30];  //location to store mqtt topic
+
 
 void isr_a();
 void isr_b();
 void internal_PID_loop(int m0_len,int m1_len);
+void mqtt_send();
+void mqtt_alive();
 
+// wired or wireless debugging
+
+#define debug Serial.print
+
+float read_acc_mag(){
+  float x,y,z;
+  IMU.readAcceleration(x, y, z);
+  return sqrtf(x*x+y*y+z*z);
+}
+
+
+void eval_mqtt_send_speed(){
+
+  float ts = millis();
+  float ts_loop = millis();
+  for(int i=0;i<5000;i++){
+    strcpy(topic,"ahe/0/eval");
+    sprintf(print,"%.2f",millis()-ts);
+    mqtt_send();
+    delay(50);
+    Serial.println(i);
+    if((millis()-ts_loop)>1000){
+      mqtt_alive();
+    }
+  }
+  Serial.println("# i eval done");
+}
+
+void loop_acc(){
+  Serial.println("# i acc loop");
+  for(int i=0;i<500;i++){
+    strcpy(topic,"ahe/0/acc");
+    sprintf(print,"%.2f",read_acc_mag());
+
+    debug(print);
+    delay(100);
+  }
+}
+
+void init_IMU(){
+  if (!IMU.begin()) {
+    Serial.println("# e IMU");
+  }
+  Serial.println("# i IMU ok");
+
+}
+
+void init_mqtt(){
+  if (!mqttClient.connect(broker, port)) {
+    Serial.print("# e=");
+    Serial.println(mqttClient.connectError());
+  }
+  Serial.println("# i MQTT ok");
+  sprintf(topic,"ahe/%d/i",strut_id);
+  strcpy(print,"alive");
+  mqtt_send();
+}
+
+void mqtt_alive(){
+  mqttClient.poll();
+}
+
+void mqtt_send(){
+  // use topic,print arrays to send data
+    mqttClient.beginMessage(topic);
+    mqttClient.print(print);
+    mqttClient.endMessage();
+}
 
 void init_motors(){
   pinMode(stby,OUTPUT);
@@ -208,6 +288,14 @@ void setup() {
 
   mypid_a.SetMode(AUTOMATIC);
   mypid_b.SetMode(AUTOMATIC);
+
+
+  delay(100);
+  init_mqtt();
+  init_IMU();
+
+  eval_mqtt_send_speed();
+
 }
 
 void update_mtr_state(){
@@ -219,7 +307,7 @@ void extract_udp_cmd(){
 
   //startup packet
   if(packet[10]=='I'){
-    //xxxxyzzzzI
+    //xxxxyzzzzI - document this space
 
     //init data
     sprintf(print,"udp:%s\n",packet);
@@ -239,8 +327,6 @@ void extract_udp_cmd(){
   internal_PID_loop(mtr_a_len,mtr_b_len);
     
 }
-
-
 
 void internal_PID_loop(int m0_len,int m1_len){
 
@@ -298,6 +384,8 @@ void internal_PID_loop(int m0_len,int m1_len){
 
 long enc_a_old,enc_b_old=0;
 
+
+
 void loop() {
   
   
@@ -311,6 +399,10 @@ void loop() {
     extract_udp_cmd();
   }
   digitalWrite(13,LOW);
+
+  //mqtt keep alive
+  mqttClient.poll();
+
 
 }
 
