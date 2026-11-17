@@ -1,4 +1,5 @@
 import socket
+import time
 
 ARDUINO_IP = "192.168.1.255"  # broad cast id
 ARDUINO_PORT = 52311
@@ -46,17 +47,27 @@ while True:
         msg=bytes(data)
 
     if message.lower() == "f":
-        data = [250, 200, 67, 67, 68,68,78,78,78,78]
+        data = [250, 150, 67, 67, 68,68,78,78,78,78]
         msg=bytes(data)
 
     if message.lower() == "r":
         data = [50, 50, 67, 67, 68,68,78,78,78,78]
         msg=bytes(data)
     if message.lower() == "i":
+        #aaaaAsBBmI
+        strut =  input("strut_id: ")
         cnta = input("a length(mm): ")
         cntb = input("b length(mm): ")
-        data = f"{cnta:0>4}0{cntb:0>4}I".encode()
+        data = f"{cnta:0>4}A0BB0I".encode()
         msg=bytes(data)
+        
+        sock.sendto(
+                msg,
+                (ARDUINO_IP, ARDUINO_PORT)
+            )
+        data = f"{cntb:0>4}A0BB1I".encode()
+        msg=bytes(data)
+        
 
     # Send UDP packet
     sock.sendto(
