@@ -8,15 +8,26 @@ sock.setsockopt(socket.SOL_SOCKET,socket.SO_BROADCAST,1)
 
 
 while True:
-    data = [65,65,78,78,78,78,78,78,78,78] #default cmd
+    data = [65,65,78,78,78,78,78,78,78,72] #default cmd
     msg=bytes(data)
     message = input("Enter message (q to quit): ")
 
 
     try:
         msg_int = int(message)
-        print(f'int:{msg_int}')
-        data[0] = msg_int
+        
+        # test packet compatibility individual testing of motors
+        if (msg_int>=1000):
+            msg_int = msg_int - 1000
+            print(f'mtrB:{msg_int}');
+            data[1] = msg_int #mtr0B
+            data[9]=ord('T')
+            data[8] = ord('1')
+        else:
+            print(f'mtrA:{msg_int}')
+            data[0] = msg_int #mtr0A
+            data[9]=ord('T')
+            data[8] = ord('0')
         msg=bytes(data)
         
     except:
@@ -25,16 +36,26 @@ while True:
     if message.lower() == "q":
         break
 
+    if message.lower() == "h":
+            #H = 72
+            data = [65, 30, 67, 67, 68,68,78,78,78,72]
+            msg=bytes(data)
+
     if message.lower() == "s":
         data = [65, 30, 67, 67, 68,68,78,78,78,78]
         msg=bytes(data)
 
     if message.lower() == "f":
-        data = [180, 30, 67, 67, 68,68,78,78,78,78]
+        data = [250, 200, 67, 67, 68,68,78,78,78,78]
         msg=bytes(data)
 
     if message.lower() == "r":
-        data = [40, 30, 67, 67, 68,68,78,78,78,78]
+        data = [50, 50, 67, 67, 68,68,78,78,78,78]
+        msg=bytes(data)
+    if message.lower() == "i":
+        cnta = input("a length(mm): ")
+        cntb = input("b length(mm): ")
+        data = f"{cnta:0>4}0{cntb:0>4}I".encode()
         msg=bytes(data)
 
     # Send UDP packet

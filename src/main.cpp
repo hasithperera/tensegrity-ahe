@@ -207,19 +207,26 @@ void motor_rev(){
 }
 
 void stop_motor(int motor){
+
+  // Serial.print("# mtr stop ");
+  // Serial.println(motor);  
+
   if(motor){
     //m1-b
     digitalWrite(BIN1,LOW);
     digitalWrite(BIN2,LOW);
-    mtr_state[strut_id*2]='S';
+    mtr_state[strut_id*2+1]='S';
 
   }else{
     //m0-a
     digitalWrite(AIN1,LOW);
     digitalWrite(AIN2,LOW);
-    mtr_state[strut_id*2+1]='S';
+    mtr_state[strut_id*2]='S';
 
   }
+
+  // Serial.println(mtr_state);
+
 }
 
 void reset_enc_cnt(){
@@ -299,6 +306,16 @@ int extract_udp_cmd(){
     return 1;
   }
 
+ 
+  if(packet[9]=='T'){
+    //halt packet
+    Serial.println("# single motor move");
+    Serial.print("M:");
+    Serial.println(packet[8]);
+
+    // return 2;
+  }
+  
   //startup packet
   if(packet[9]=='I'){
     //xxxxyzzzzI - document this space
@@ -314,17 +331,17 @@ int extract_udp_cmd(){
     int udp_strut_id;
     //
     memcpy(tmp,packet,4);
-    sscanf(tmp,"%d",a_tmp);
+    sscanf(tmp,"%04d",a_tmp);
 
     udp_strut_id = packet[5]-'0';
 
     memcpy(tmp,packet+6,4);
-    sscanf(tmp,"%d",a_tmp);
+    sscanf(tmp,"%04d",a_tmp);
 
     sprintf(print,"# %d - %d - %d ",a_tmp,udp_strut_id,b_tmp);
     Serial.println(print);
     
-
+    return 2;
   }
 
 
@@ -355,11 +372,17 @@ void internal_PID_loop(int m0_len,int m1_len){
 
 
   Setpoint_a = 0;
-  Input_a = (mtr_a_cnt - enc_A_cnt)*1.0;
-  Input_b = (mtr_b_cnt - enc_B_cnt)*1.0;
+  // Input_a = (mtr_a_cnt - enc_A_cnt)*1.0;
+  // Input_b = (mtr_b_cnt - enc_B_cnt)*1.0;
+
+  //pass through to the PID loop
+  mtr_state[strut_id*2]=='M';
+  mtr_state[strut_id*2+1]=='M';
+
+  Serial.println(mtr_state);
 
   unsigned long pid_st = millis();
-  while(abs(mtr_a_cnt - enc_A_cnt)>10 || abs(mtr_a_cnt - enc_A_cnt)>10){
+  while(mtr_state[strut_id*2]=='M' || mtr_state[strut_id*2+1]=='M'){
 
       //added halt cmd - testing
       
@@ -410,36 +433,57 @@ void internal_PID_loop(int m0_len,int m1_len){
             if(abs(mtr_a_cnt - enc_A_cnt)>10){
               set_motor(0,mtr_a_cnt>enc_A_cnt,map(int(abs(Output_a)),int(10),int(255),int(30),int(255)));
             }else{
-              stop_motor(0);
+              break;
+              // stop_motor(0);
+              // stop_motor(1);
             }
           }
           if(packet[8]=='1'){
               if(abs(mtr_b_cnt - enc_B_cnt)>10){
                 set_motor(1,mtr_b_cnt>enc_B_cnt,map(int(abs(Output_b)),int(10),int(255),int(30),int(255)));
               }else{
-                stop_motor(1);
+                // stop_motor(1);
+                break;
               }
           }
 
-        }
+        }else{
 
-    #else
-      if(abs(mtr_a_cnt - enc_A_cnt)>10){
+          if(abs(mtr_a_cnt - enc_A_cnt)>10 && mtr_state[strut_id*2]=='M'){
             set_motor(0,mtr_a_cnt>enc_A_cnt,map(int(abs(Output_a)),int(10),int(255),int(30),int(255)));
           }else{
             stop_motor(0);
           }
 
-          if(abs(mtr_b_cnt - enc_B_cnt)>10){
+          if(abs(mtr_b_cnt - enc_B_cnt)>10 && mtr_state[strut_id*2+1]=='M'){
             set_motor(1,mtr_b_cnt>enc_B_cnt,map(int(abs(Output_b)),int(10),int(255),int(30),int(255)));
           }else{
             stop_motor(1);
           }
+        }
+      
+      // remove to stop simultanious moves : respont to state set cmd
+      // 16 Nov :  needs testing
+  
+      // if(abs(mtr_a_cnt - enc_A_cnt)>10 && mtr_state[strut_id*2]=='M'){
+      //       set_motor(0,mtr_a_cnt>enc_A_cnt,map(int(abs(Output_a)),int(10),int(255),int(30),int(255)));
+      //     }else{
+      //       stop_motor(0);
+      // }
+
+      //     if(abs(mtr_b_cnt - enc_B_cnt)>10 && mtr_state[strut_id*2+1]=='M'){
+      //       set_motor(1,mtr_b_cnt>enc_B_cnt,map(int(abs(Output_b)),int(10),int(255),int(30),int(255)));
+      //     }else{
+      //       stop_motor(1);
+      //     }
     #endif
 
     
       
     delay(3);
+    Serial.print('.');
+
+    
 
   }
 
@@ -456,7 +500,7 @@ void internal_PID_loop(int m0_len,int m1_len){
 
   sprintf(print,"# end state a:%04d b:%04d",enc_A_cnt,enc_B_cnt);
   Serial.println(print);
-
+  Serial.println(mtr_state);
 
 }
 

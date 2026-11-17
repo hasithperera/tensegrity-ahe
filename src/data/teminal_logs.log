@@ -52,3 +52,63 @@ udp PID[9]:H AANNNNNNNH
 # udp in:AANNNNNNNH
 # i Halt packet
 # end state a:2330 b:4661
+
+
+---- Bug 2 ---- it dose not exit the PID loop, stuck in, but works
+
+Tensegrity AHE - 1
+Connecting to WiFiIP address: 192.168.1.3
+UDP listening on port 52311
+
+# udp in:
+# single motor move
+M:0
+
+PID a: s:0,c:0
+PID b: s:1516,c:0
+
+udp PID[9]:H AANNNNNNNH
+
+# udp in:AANNNNNNNH
+# i Halt packet
+# end state a:0000 b:0000
+SS----
+
+# udp in:dANNNNNN0T
+# single motor move
+M:0
+
+PID a: s:2333,c:0
+PID b: s:1516,c:0
+
+udp PID[9]:T 
+
+# udp in:
+# single motor move
+M:0
+
+PID a: s:0,c:2333
+PID b: s:1516,c:0
+
+udp PID[9]:T dANNNNNN0T
+
+# udp in:dANNNNNN0T
+# single motor move
+M:0
+
+PID a: s:2333,c:2
+PID b: s:1516,c:0
+
+udp PID[9]:H AANNNNNNNH
+
+# udp in:AANNNNNNNH
+# i Halt packet
+# end state a:2335 b:0000
+SS----
+# end state a:2335 b:0000
+SS----
+# end state a:2335 b:0000
+SS----
+
+
+
