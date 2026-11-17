@@ -1,0 +1,54 @@
+
+## Current bug reports
+udp[9]:T
+
+PID a: s:0,c:240
+PID b: s:1516,c:238
+# A:10
+# B:238
+# A:1506
+# B:238
+# A:1506
+# B:238
+# A:1506
+# B:238
+# A:1506
+# B:238
+
+
+#bug reproduced - error in moving a
+
+udp[9]:T 
+
+# udp in:
+
+PID a: s:0,c:4
+PID b: s:1516,c:6
+
+
+--- Bug seen ---
+
+# udp in:
+
+PID a: s:0,c:0
+PID b: s:1516,c:0
+# end state a:0000 b:0000
+
+# udp in:dANNNNNN0T
+
+PID a: s:2333,c:0
+PID b: s:1516,c:0
+# end state a:2323 b:0000
+
+# udp in:A�NNNNNN1T
+
+PID a: s:1516,c:2330
+PID b: s:4666,c:0           - ask it to move down
+                            - Motors stop: but its still in the pid loop stuck ?
+                            - this detects the false while condition: since a data is basically junk data from the packet
+                            - fix for this is: at motor stop set the flag for globas state: 'S', on UDP cmd set it to 'M', 
+udp PID[9]:H AANNNNNNNH
+
+# udp in:AANNNNNNNH
+# i Halt packet
+# end state a:2330 b:4661

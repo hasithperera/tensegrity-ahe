@@ -22,10 +22,10 @@
 #define enc_A2 10
 
 //check and fix - place holders for now
-#define BIN1 1
-#define BIN2 2
-#define enc_B1 3
-#define enc_B2 4
+#define BIN1 5
+#define BIN2 4
+#define enc_B1 11
+#define enc_B2 13
 
 #define strut_id 0  // 0,1,2 - change before upload
 // #define debug 1 
@@ -58,7 +58,7 @@ MqttClient mqttClient(wifiClient);
 
 char packet[12];
 
-const char broker[] = "192.168.0.100";
+const char broker[] = "192.168.1.9";
 int port= 1883; 
 char topic[30];  //location to store mqtt topic
 
@@ -71,7 +71,15 @@ void mqtt_alive();
 
 // wired or wireless debugging
 
-#define debug Serial.print
+#define debug_fun Serial.print
+
+//#define debug_l0 1 - very low level verification frequent prints
+#define debug_l1 1  // intermidiate level 
+
+// following should be disable only when every thing is working 
+#define debug_lT 1  // test packet operation - one strut only respont to one motor at a time
+// #define mqtt 1 
+
 
 float read_acc_mag(){
   float x,y,z;
@@ -103,7 +111,7 @@ void loop_acc(){
     strcpy(topic,"ahe/0/acc");
     sprintf(print,"%.2f",read_acc_mag());
 
-    debug(print);
+    debug_fun(print);
     delay(100);
   }
 }
@@ -162,6 +170,7 @@ void set_motor(int motor,int dir,int speed){
   if (motor){
     //m1 cmds
     analogWrite(PWMB,speed);
+    mtr_state[strut_id*2+1]='M';
     if(dir){
       digitalWrite(BIN1,HIGH);
       digitalWrite(BIN2,LOW);
@@ -174,6 +183,7 @@ void set_motor(int motor,int dir,int speed){
   }else{
     //m0 cmds
     analogWrite(PWMA,speed);
+    mtr_state[strut_id*2]='M';
     if(dir){
       digitalWrite(AIN1,HIGH);
       digitalWrite(AIN2,LOW);
@@ -212,8 +222,6 @@ void stop_motor(int motor){
   }
 }
 
-
-
 void reset_enc_cnt(){
   enc_A_cnt = 0;
   enc_B_cnt = 0;
@@ -228,8 +236,8 @@ void init_encorders(){
 
 
   // need to replace with udp init packet
-  enc_A_cnt = 500;
-  enc_B_cnt = 500;
+  enc_A_cnt = 0;
+  enc_B_cnt = 0;
 
   attachInterrupt(enc_A1,isr_a,RISING);
   attachInterrupt(enc_B1,isr_b,RISING);
@@ -267,6 +275,194 @@ void send_udp(){
     udp.endPacket();
 }
 
+
+
+void update_mtr_state(){
+  mtr_state[strut_id*2]='M';
+  mtr_state[strut_id*2+1]='M';
+}
+
+
+int udp_strut_id;
+
+
+int extract_udp_cmd(){
+  
+  sprintf(print,"\n# udp in:%s",packet);
+  Serial.println(print);
+  
+
+
+  if(packet[9]=='H'){
+    //halt packet
+    Serial.println("# i Halt packet");
+    return 1;
+  }
+
+  //startup packet
+  if(packet[9]=='I'){
+    //xxxxyzzzzI - document this space
+
+    //init data
+    #ifdef debug_l1
+      sprintf(print,"# udp:%s\n",packet);
+      Serial.print(print);
+    #endif
+
+    char tmp[5];
+    long int a_tmp,b_tmp;
+    int udp_strut_id;
+    //
+    memcpy(tmp,packet,4);
+    sscanf(tmp,"%d",a_tmp);
+
+    udp_strut_id = packet[5]-'0';
+
+    memcpy(tmp,packet+6,4);
+    sscanf(tmp,"%d",a_tmp);
+
+    sprintf(print,"# %d - %d - %d ",a_tmp,udp_strut_id,b_tmp);
+    Serial.println(print);
+    
+
+  }
+
+
+
+  // use strct id and get motor length
+  int mtr_a_len,mtr_b_len;
+  mtr_a_len = int(packet[strut_id*2]);
+  mtr_b_len = int(packet[strut_id*2+1]);
+
+  update_mtr_state();
+  internal_PID_loop(mtr_a_len,mtr_b_len);
+  
+  return 0;
+}
+
+
+
+void internal_PID_loop(int m0_len,int m1_len){
+
+  // calculate counts for motors and direction
+  long mtr_a_cnt = int(m0_len * 23.33);
+  long mtr_b_cnt = int(m1_len * 23.33);
+
+  sprintf(print,"\nPID a: s:%d,c:%d",mtr_a_cnt,enc_A_cnt);
+  Serial.println(print);
+  sprintf(print,"PID b: s:%d,c:%d",mtr_b_cnt,enc_B_cnt);
+  Serial.println(print);
+
+
+  Setpoint_a = 0;
+  Input_a = (mtr_a_cnt - enc_A_cnt)*1.0;
+  Input_b = (mtr_b_cnt - enc_B_cnt)*1.0;
+
+  unsigned long pid_st = millis();
+  while(abs(mtr_a_cnt - enc_A_cnt)>10 || abs(mtr_a_cnt - enc_A_cnt)>10){
+
+      //added halt cmd - testing
+      
+      #ifdef debug_l0
+        Serial.print('.');
+      #endif
+
+      int packetSize = udp.parsePacket();
+      if (packetSize) {
+        udp.read(packet,10);
+        sprintf(print,"\nudp PID[9]:%c %s\n",packet[9],packet);
+        Serial.print(print);
+
+        int cmd_id = extract_udp_cmd();
+
+        if(cmd_id==1)
+          break;
+      }
+
+
+
+      Input_a = abs(mtr_a_cnt - enc_A_cnt)*-1.0;
+      Input_b = abs(mtr_b_cnt - enc_B_cnt)*-1.0;
+
+      mypid_a.Compute();
+      mypid_b.Compute();
+
+      #ifdef mqtt
+        strcpy(topic,"ahe/0/enca");
+        sprintf(print,"%04d",enc_A_cnt);
+        mqtt_send();
+
+        strcpy(topic,"ahe/0/encb");
+        sprintf(print,"%04d",enc_B_cnt);
+        mqtt_send();
+      #endif
+      // sprintf(print,"%04d,%04d",enc_A_cnt,mtr_a_cnt);
+      // Serial.println(print);
+      
+    // send_udp();
+
+    #ifdef debug_lT
+        if (packet[9]=='T'){
+          // sprintf(print,"# lT mode");
+          // Serial.println(print);
+          
+          if(packet[8]=='0'){
+            if(abs(mtr_a_cnt - enc_A_cnt)>10){
+              set_motor(0,mtr_a_cnt>enc_A_cnt,map(int(abs(Output_a)),int(10),int(255),int(30),int(255)));
+            }else{
+              stop_motor(0);
+            }
+          }
+          if(packet[8]=='1'){
+              if(abs(mtr_b_cnt - enc_B_cnt)>10){
+                set_motor(1,mtr_b_cnt>enc_B_cnt,map(int(abs(Output_b)),int(10),int(255),int(30),int(255)));
+              }else{
+                stop_motor(1);
+              }
+          }
+
+        }
+
+    #else
+      if(abs(mtr_a_cnt - enc_A_cnt)>10){
+            set_motor(0,mtr_a_cnt>enc_A_cnt,map(int(abs(Output_a)),int(10),int(255),int(30),int(255)));
+          }else{
+            stop_motor(0);
+          }
+
+          if(abs(mtr_b_cnt - enc_B_cnt)>10){
+            set_motor(1,mtr_b_cnt>enc_B_cnt,map(int(abs(Output_b)),int(10),int(255),int(30),int(255)));
+          }else{
+            stop_motor(1);
+          }
+    #endif
+
+    
+      
+    delay(3);
+
+  }
+
+  // stop all motors on exit while
+  stop_motor(1);
+  stop_motor(0);
+
+  #ifdef debug
+    debug_fun(print);
+  #endif
+  
+  // Serial.print("run time:");
+  // Serial.println((millis()-pid_st));
+
+  sprintf(print,"# end state a:%04d b:%04d",enc_A_cnt,enc_B_cnt);
+  Serial.println(print);
+
+
+}
+
+long enc_a_old,enc_b_old=0;
+
+
 void setup() {
 
   init_encorders();
@@ -280,109 +476,19 @@ void setup() {
   init_wifi();
   udp_listen();
 
-  pinMode(13,OUTPUT);
-  digitalWrite(13,HIGH);
-  delay(500);
-  digitalWrite(13,LOW);
-
 
   mypid_a.SetMode(AUTOMATIC);
   mypid_b.SetMode(AUTOMATIC);
 
 
-  delay(100);
-  init_mqtt();
-  init_IMU();
+  #ifdef mqtt
+    init_mqtt();  
+  #endif
+  // init_IMU();
 
-  eval_mqtt_send_speed();
-
-}
-
-void update_mtr_state(){
-  mtr_state[strut_id*2]='M';
-  mtr_state[strut_id*2+1]='M';
-}
-
-void extract_udp_cmd(){
-
-  //startup packet
-  if(packet[10]=='I'){
-    //xxxxyzzzzI - document this space
-
-    //init data
-    sprintf(print,"udp:%s\n",packet);
-    Serial.print(print);
-
-  }
-
-
-
-  // use strct id and get motor length
-  int mtr_a_len,mtr_b_len;
-  mtr_a_len = int(packet[strut_id*2]);
-  mtr_b_len = int(packet[strut_id*2+1]);
-
-  update_mtr_state();
-
-  internal_PID_loop(mtr_a_len,mtr_b_len);
-    
-}
-
-void internal_PID_loop(int m0_len,int m1_len){
-
-  // calculate counts for motors and direction
-  long mtr_a_cnt = int(m0_len * 23.33);
-  long mtr_b_cnt = int(m1_len * 23.33);
-
-  sprintf(print,"PID a: s:%d,c:%d",mtr_a_cnt,enc_A_cnt);
-  Serial.println(print);
-  sprintf(print,"PID b: s:%d,c:%d",mtr_b_cnt,enc_B_cnt);
-  Serial.println(print);
-
-
-  Setpoint_a = 0;
-  Input_a = (mtr_a_cnt - enc_A_cnt)*-1.0;
-  Input_b = (mtr_b_cnt - enc_B_cnt)*-1.0;
-
-  unsigned long pid_st = millis();
-  while(abs(mtr_a_cnt - enc_A_cnt)>10 || abs(mtr_a_cnt - enc_A_cnt)>10){
-      Input_a = abs(mtr_a_cnt - enc_A_cnt)*-1.0;
-      Input_b = abs(mtr_b_cnt - enc_B_cnt)*-1.0;
-
-      mypid_a.Compute();
-      mypid_b.Compute();
-
-      // sprintf(print,"%04d,%04d",enc_A_cnt,mtr_a_cnt);
-      // Serial.println(print);
-      
-    // send_udp();
-    if(abs(mtr_a_cnt - enc_A_cnt)>10){
-      set_motor(0,mtr_a_cnt>enc_A_cnt,map(int(abs(Output_a)),int(10),int(255),int(30),int(255)));
-    }else{
-      stop_motor(0);
-    }
-
-    if(abs(mtr_b_cnt - enc_B_cnt)>10){
-      set_motor(1,mtr_b_cnt>enc_B_cnt,map(int(abs(Output_b)),int(10),int(255),int(30),int(255)));
-    }else{
-      stop_motor(1);
-    }
-      
-    delay(3);
-
-  }
-
-  
-  Serial.print("run time:");
-  Serial.println((millis()-pid_st));
-
+  // eval_mqtt_send_speed();
 
 }
-
-
-
-
-long enc_a_old,enc_b_old=0;
 
 
 
@@ -391,14 +497,13 @@ void loop() {
   
  int packetSize = udp.parsePacket();
   if (packetSize) {
-    digitalWrite(13,HIGH);
     udp.read(packet,10);
+
     #ifdef debug
       Serial.println(packet);
     #endif
     extract_udp_cmd();
   }
-  digitalWrite(13,LOW);
 
   //mqtt keep alive
   mqttClient.poll();
@@ -406,6 +511,7 @@ void loop() {
 
 }
 
+//ISR functions
  
 void isr_a(){
   if(digitalRead(enc_A2))
@@ -416,7 +522,7 @@ void isr_a(){
 }
 
 void isr_b(){
-  if(digitalRead(enc_A2))
+  if(digitalRead(enc_B2))
     enc_B_cnt++;
   else
     enc_B_cnt--;
