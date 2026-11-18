@@ -9,9 +9,6 @@
 #include <ArduinoMqttClient.h>
 #include <Arduino_LSM6DS3.h>
 
-// put function declarations here:
-
-
 #define stby 6
 #define PWMA A2
 #define PWMB 3
@@ -28,7 +25,7 @@
 #define enc_B2 13
 
 #define strut_id 0  // 0,1,2 - change before upload
-// #define debug 1 
+
 
 char ssid[] = "ahe";
 char password[] = "Morgantown";
@@ -47,7 +44,7 @@ double Setpoint_a, Input_a, Output_a;
 double Setpoint_b, Input_b, Output_b;
 
 //Specify the links and initial tuning parameters
-double Kp=.8,Ki=0, Kd=.02;
+double Kp=0.8,Ki=0, Kd=.01;
 PID mypid_a(&Input_a, &Output_a, &Setpoint_a, Kp, Ki, Kd, DIRECT);
 PID mypid_b(&Input_b, &Output_b, &Setpoint_b, Kp, Ki, Kd, DIRECT);
 
@@ -62,6 +59,11 @@ const char broker[] = "192.168.1.9";
 int port= 1883; 
 char topic[30];  //location to store mqtt topic
 
+int udp_strut_id;
+long int loop_ti;
+
+
+// put function declarations here:
 
 void isr_a();
 void isr_b();
@@ -79,7 +81,7 @@ void mqtt_alive();
 // following should be disable only when every thing is working 
 // #define debug_lT 1  // test packet operation - one strut only respont to one motor at a time
 // #define mqtt 1 
-
+// #define debug_mqtt 1 //MQTT PID data sending
 
 float read_acc_mag(){
   float x,y,z;
@@ -295,16 +297,10 @@ void send_udp(){
     udp.endPacket();
 }
 
-
-
 void update_mtr_state(){
   mtr_state[strut_id*2]='M';
   mtr_state[strut_id*2+1]='M';
 }
-
-
-int udp_strut_id;
-
 
 int extract_udp_cmd(){
   
@@ -365,6 +361,13 @@ int extract_udp_cmd(){
   mtr_b_len = int(packet[strut_id*2+1]);
 
   update_mtr_state();
+
+  #ifdef debug_mqtt
+    if (!mqttClient.connect(broker, port)){
+      Serial.println("# mqtt error");
+    }
+  #endif
+
   internal_PID_loop(mtr_a_len,mtr_b_len);
   
   return 0;
@@ -375,6 +378,7 @@ void internal_PID_loop(int m0_len,int m1_len){
   // calculate counts for motors and direction
   long mtr_a_cnt = int(m0_len * 23.33);
   long mtr_b_cnt = int(m1_len * 23.33);
+
 
   sprintf(print,"\nPID a: s:%d,c:%d",mtr_a_cnt,enc_A_cnt);
   Serial.println(print);
@@ -420,6 +424,15 @@ void internal_PID_loop(int m0_len,int m1_len){
 
     mypid_a.Compute();
     mypid_b.Compute();
+
+
+    #ifdef debug_mqtt
+      mqttClient.poll();
+      strcpy(topic,"ahe/0/PID");
+      sprintf(print,"%04d,%.1f",enc_A_cnt,Output_a);
+      mqtt_send();
+      Serial.println(print);
+    #endif
 
     #ifdef mqtt
       strcpy(topic,"ahe/0/enca");
@@ -485,8 +498,6 @@ void internal_PID_loop(int m0_len,int m1_len){
 
 }
 
-long enc_a_old,enc_b_old=0;
-
 void setup() {
 
   init_encorders();
@@ -505,20 +516,19 @@ void setup() {
   mypid_b.SetMode(AUTOMATIC);
 
 
-  #ifdef mqtt
+  #ifdef debug_mqtt
     init_mqtt();  
   #endif
 
   // init_IMU();
   // eval_mqtt_send_speed();
-
+  loop_ti = millis();
 }
-
-
 
 void loop() {
   
- int packetSize = udp.parsePacket();
+   
+  int packetSize = udp.parsePacket();
   if (packetSize) {
     udp.read(packet,10);
 
@@ -528,8 +538,16 @@ void loop() {
     extract_udp_cmd();
   }
 
-  //mqtt keep alive
-  mqttClient.poll();
+
+  #ifdef debug_mqtt
+    //mqtt keep alive every 20 s
+    if ((millis()-loop_ti) > 2000){
+      mqttClient.poll();
+      Serial.println("# mqtt alive pkt");
+      loop_ti = millis();
+    }
+  #endif
+  
 
 }
 

@@ -5,12 +5,8 @@ import socket
 import struct
 import time
 
-port = 5000
-serverSocket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-serverSocket.bind(('0.0.0.0', port))
 
-print(f'Listening on port: {port}')
-print('--------------------------------------------')
+
 
 
 log_file = './data/PID_log_{}.csv'
@@ -31,15 +27,25 @@ def fwd_exp_id():
     print('exp_id:',int(exp)+1)
     return int(exp)+1
 
+if __name__=='__main__':
 
-exp_id = fwd_exp_id()
+    print('UDP data logging script')
+    print(f'Listening on port: {port}')
+    print('--------------------------------------------')
 
-with open(log_file.format(exp_id),'w+') as fp:
-    fp.write('#time,enc,set,speed,opt\n')
-    while(1):
-        message, address = serverSocket.recvfrom(24)
-        #contents = struct.unpack('1f', message)[0]
-        print(f'{time.time()},{message.decode()}')
+    port = 5000
+    serverSocket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    serverSocket.bind(('0.0.0.0', port))
 
-        fp.write(f'{time.time()},{message.decode()}\n')
+
+    exp_id = fwd_exp_id()
+
+    with open(log_file.format(exp_id),'w+') as fp:
+        fp.write('#time,enc,set,speed,opt\n')
+        while(1):
+            message, address = serverSocket.recvfrom(24)
+            #contents = struct.unpack('1f', message)[0]
+            print(f'{time.time()},{message.decode()}')
+
+            fp.write(f'{time.time()},{message.decode()}\n')
 

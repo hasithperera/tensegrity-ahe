@@ -7,10 +7,19 @@ Todo list:
 '''
 
 import paho.mqtt.client as mqtt
+import time 
+from udp_plotter import fwd_exp_id
 
-BROKER = "127.0.0.1"
+BROKER = "192.168.1.9"
 PORT = 1883
-TOPIC = "ahe/+/acc"
+TOPIC = "ahe/0/PID"
+
+
+log_file = './data/PID_log_mqtt_{}.csv'
+exp_id_log = './data/expid.log'
+
+
+
 
 # Called when connected to broker
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -20,27 +29,32 @@ def on_connect(client, userdata, flags, reason_code, properties):
     print(f"Subscribed to {TOPIC}")
 
 # Called when a message arrives
-def on_message(client, userdata, msg):
-    print(f"Topic: {msg.topic}")
-    print(f"Payload: {msg.payload.decode('utf-8')}")
-
-
-# Create MQTT client
-client = mqtt.Client(
-    mqtt.CallbackAPIVersion.VERSION2,
-    client_id="python_subscriber"
-)
 
 
 
+if __name__=='__main__':
 
-print("MQTT data rx")
+    exp_id = fwd_exp_id()
 
-client.on_connect = on_connect
-client.on_message = on_message
+    with open(log_file.format(exp_id),'w+') as fp:
+    # Create MQTT client
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,client_id="python_subscriber")
+        print("MQTT data rx")
 
-# Connect
-client.connect(BROKER, PORT, 60)
+        def on_message(client, userdata, msg):
+            # print(f"Topic: {msg.topic}")
+            print(f"mqtt:{msg.payload.decode('utf-8')}")
+            fp.write(f"{time.time()},{msg.payload.decode('utf-8')}\n")
 
-# Continuously listen for messages
-client.loop_forever()
+        client.on_connect = on_connect
+        client.on_message = on_message
+
+        # Connect
+        client.connect(BROKER, PORT, 200)
+
+        # Continuously listen for messages
+        try:
+            client.loop_forever()
+        except:
+            print("Excitting loop")
+    
