@@ -8,25 +8,43 @@ sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 sock.setsockopt(socket.SOL_SOCKET,socket.SO_BROADCAST,1)
 
 
+strut_id = 0
+while(1):
+    msg = input("Enter strut ID: ")
+    try:
+        strut_id = int(msg)
+    except:
+        pass
+
+    if (strut_id>3):
+        print('Error invalid strut id')
+    else:
+        break
+
+
+    
+
 while True:
     data = [65,65,78,78,78,78,78,78,78,72] #default cmd
     msg=bytes(data)
-    message = input("Enter message (q to quit): ")
+    message = input(f"{strut_id}>")
 
 
     try:
         msg_int = int(message)
         
         # test packet compatibility individual testing of motors
+        data[7] = ord(f'{strut_id}')
         if (msg_int>=1000):
             msg_int = msg_int - 1000
             print(f'mtrB:{msg_int}');
-            data[1] = msg_int #mtr0B
+            data[strut_id*2+1] = msg_int #mtr0B
             data[9]=ord('T')
             data[8] = ord('1')
+        
         else:
             print(f'mtrA:{msg_int}')
-            data[0] = msg_int #mtr0A
+            data[strut_id*2] = msg_int #mtr0A
             data[9]=ord('T')
             data[8] = ord('0')
         msg=bytes(data)
@@ -58,14 +76,14 @@ while True:
         strut =  input("strut_id: ")
         cnta = input("a length(mm): ")
         cntb = input("b length(mm): ")
-        data = f"{cnta:0>4}A0BB0I".encode()
+        data = f"{cnta:0>4}A{strut_id}BB0I".encode()
         msg=bytes(data)
         
         sock.sendto(
                 msg,
                 (ARDUINO_IP, ARDUINO_PORT)
             )
-        data = f"{cntb:0>4}A0BB1I".encode()
+        data = f"{cntb:0>4}A{strut_id}BB1I".encode()
         msg=bytes(data)
         
 

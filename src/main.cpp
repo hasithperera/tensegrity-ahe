@@ -24,7 +24,7 @@
 #define enc_B1 11
 #define enc_B2 13
 
-#define strut_id 0  // 0,1,2 - change before upload
+#define strut_id 1  // 0,1,2 - change before upload
 
 
 char ssid[] = "ahe";
@@ -311,18 +311,28 @@ int extract_udp_cmd(){
 
   if(packet[9]=='H'){
     //halt packet
-    Serial.println("# i Halt packet");
-    return 1;
+    sprintf(print,"# i Halt packet,S:%c M:%c",packet[7],packet[8]);
+    Serial.println(print);
+    if ((packet[7]-'0')!=strut_id){
+      return 1;
+    }
   }
 
  
   if(packet[9]=='T'){
     //halt packet
     Serial.println("# single motor move");
+    Serial.print("S:");
+    Serial.print(packet[7]);
     Serial.print("M:");
-    Serial.println(packet[8]);
+    Serial.print(packet[8]);
+    
 
-    // return 2;
+    //check for strut id
+    if ((packet[7]-'0')!=strut_id){
+      return 4;
+    }
+
   }
   
   //startup packet
@@ -348,6 +358,8 @@ int extract_udp_cmd(){
     if (strut_id==udp_strut_id){
       Serial.println(print);
       init_encorder_cnt(udp_motor_id,udp_init_cnt);
+    }else{
+      Serial.println("# CMD not for me !");
     }
     
     return 2;
@@ -387,8 +399,6 @@ void internal_PID_loop(int m0_len,int m1_len){
 
 
   Setpoint_a = 0;
-  // Input_a = (mtr_a_cnt - enc_A_cnt)*1.0;
-  // Input_b = (mtr_b_cnt - enc_B_cnt)*1.0;
 
   //pass through to the PID loop
   mtr_state[strut_id*2]=='M';
@@ -456,7 +466,7 @@ void internal_PID_loop(int m0_len,int m1_len){
     }
     if(packet[8]=='1'){
       if(abs(mtr_b_cnt - enc_B_cnt)>10){
-        set_motor(1,mtr_b_cnt>enc_B_cnt,map(int(abs(Output_b)),int(10),int(255),int(30),int(255)));
+        set_motor(1,mtr_b_cnt>enc_B_cnt,map(int(abs(Output_b)),int(10),int(255),int(50),int(255)));
       }else{
         break;
       }
@@ -498,6 +508,38 @@ void internal_PID_loop(int m0_len,int m1_len){
 
 }
 
+
+void test_motor_speed_lim(int mtr_id,int dir){
+
+reset_enc_cnt();
+long int base_cnt = 0;
+
+for (int i=0;i+=10;i<254){
+
+
+  //move down
+  set_motor(mtr_id,dir,i);
+
+  Serial.print("Speed:");
+  Serial.println(i);
+  int packetSize = udp.parsePacket();
+  if (packetSize) {
+    udp.read(packet,10);
+    if(extract_udp_cmd()==1){
+      stop_motor(mtr_id);
+      break;
+    }
+  
+  }
+  delay(2000);
+  Serial.print("enc:");
+  Serial.println(enc_B_cnt);
+  
+}
+
+}
+
+
 void setup() {
 
   init_encorders();
@@ -506,7 +548,9 @@ void setup() {
  
 
   while (!Serial && millis() < 5000);
-  Serial.println("Tensegrity AHE - 1"); 
+  Serial.println("Tensegrity AHE - v1"); 
+  Serial.print("Strut ID:");
+  Serial.println(strut_id);
 
   init_wifi();
   udp_listen();
@@ -523,6 +567,8 @@ void setup() {
   // init_IMU();
   // eval_mqtt_send_speed();
   loop_ti = millis();
+
+  //test_motor_speed_lim(1,0);
 }
 
 void loop() {
