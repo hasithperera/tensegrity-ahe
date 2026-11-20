@@ -1,7 +1,7 @@
 import socket
 import time
 
-ARDUINO_IP = "192.168.1.255"  # broad cast id
+ARDUINO_IP = "192.168.0.255"  # broad cast id
 ARDUINO_PORT = 52311
 
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -68,9 +68,16 @@ while True:
         data = [250, 150, 67, 67, 68,68,78,78,78,78]
         msg=bytes(data)
 
+    if message.lower() == "v":
+            data = [250, 150, 67, 67, 68,68,78,ord('V'),ord('0'),ord('R')]
+            print('Vibe test packet');
+            msg=bytes(data)
+
     if message.lower() == "r":
-        data = [50, 50, 67, 67, 68,68,78,78,78,78]
+        data = [50, 50, 67, 67, 68,68,78,78,ord('A'),ord('R')]
+        print('Record state')
         msg=bytes(data)
+
     if message.lower() == "i":
         #aaaaAsBBmI
         strut =  input("strut_id: ")

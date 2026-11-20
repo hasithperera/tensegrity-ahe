@@ -24,7 +24,7 @@
 #define enc_B1 11
 #define enc_B2 13
 
-#define strut_id 1  // 0,1,2 - change before upload
+#define strut_id 2  // 0,1,2 - change before upload
 
 
 char ssid[] = "ahe";
@@ -55,13 +55,13 @@ MqttClient mqttClient(wifiClient);
 
 char packet[12];
 
-const char broker[] = "192.168.1.9";
+const char broker[] = "192.168.0.100";
 int port= 1883; 
 char topic[30];  //location to store mqtt topic
 
 int udp_strut_id;
 long int loop_ti;
-
+ float x,y,z;
 
 // put function declarations here:
 
@@ -84,11 +84,42 @@ void mqtt_alive();
 // #define debug_mqtt 1 //MQTT PID data sending
 
 float read_acc_mag(){
-  float x,y,z;
+ 
   IMU.readAcceleration(x, y, z);
   return sqrtf(x*x+y*y+z*z);
 }
 
+void data_response(){
+  // 
+  for(int i =0;i<20;i++){
+    read_acc_mag();
+    sprintf(print,"%ld,%.2f,%.2f,%.2f",millis(),x,y,z);
+
+    sprintf(topic,"ahe/%d/acc",strut_id);
+    mqtt_send();
+    delay(20);
+  }
+
+  // send encoder counts
+
+  sprintf(topic,"ahe/state");
+  sprintf(print,"%d,%04ld,%04ld",strut_id,enc_A_cnt,enc_B_cnt);
+  mqtt_send();
+
+}
+
+void vibe_test(){
+  unsigned long st = millis();
+  while(millis()-st<30000){
+    read_acc_mag();
+    sprintf(print,"%ld,%.2f,%.2f,%.2f",millis(),x,y,z);
+
+    sprintf(topic,"ahe/%d/acc",strut_id);
+    mqtt_send();
+  }
+
+
+}
 
 void eval_mqtt_send_speed(){
 
@@ -127,14 +158,23 @@ void init_IMU(){
 }
 
 void init_mqtt(){
+
+  // mqttClient.setConnectionTimeout(5000);
+  mqttClient.setKeepAliveInterval(1000000);
+  mqttClient.setTimeout(100000);
+
   if (!mqttClient.connect(broker, port)) {
     Serial.print("# e=");
     Serial.println(mqttClient.connectError());
   }
+
+  // mqttClient.setKeepAliveInterval(1000000);
+  // mqttClient.setTimeout(60000);
   Serial.println("# i MQTT ok");
   sprintf(topic,"ahe/%d/i",strut_id);
   strcpy(print,"alive");
   mqtt_send();
+
 }
 
 void mqtt_alive(){
@@ -307,7 +347,21 @@ int extract_udp_cmd(){
   sprintf(print,"\n# udp in:%s",packet);
   Serial.println(print);
   
+  if(packet[9]=='R'){
+    if(packet[8]-'0'==strut_id or packet[8]=='A' ){
+       if (!mqttClient.connect(broker, port)) {
 
+       }
+      // vibe test mode 
+      if (packet[7]=='V'){
+        vibe_test();
+      }
+      // got a data request
+      data_response();
+      return 5;
+    }
+
+  }
 
   if(packet[9]=='H'){
     //halt packet
@@ -560,11 +614,9 @@ void setup() {
   mypid_b.SetMode(AUTOMATIC);
 
 
-  #ifdef debug_mqtt
-    init_mqtt();  
-  #endif
 
-  // init_IMU();
+  init_mqtt();  
+  init_IMU();
   // eval_mqtt_send_speed();
   loop_ti = millis();
 
@@ -586,6 +638,8 @@ void loop() {
 
 
   #ifdef debug_mqtt
+
+
     //mqtt keep alive every 20 s
     if ((millis()-loop_ti) > 2000){
       mqttClient.poll();
@@ -593,8 +647,12 @@ void loop() {
       loop_ti = millis();
     }
   #endif
+  // Serial.print('.');
   
-
+  if ((millis()-loop_ti) > 50){
+    mqttClient.poll();
+    loop_ti = millis();
+  }
 }
 
 //ISR functions
