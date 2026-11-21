@@ -22,8 +22,6 @@ while(1):
         break
 
 
-    
-
 while True:
     data = [65,65,78,78,78,78,78,78,78,72] #default cmd
     msg=bytes(data)
@@ -51,6 +49,9 @@ while True:
         
     except:
         pass
+
+    # if (','):
+    #     print('two cmds detected')
    
     if message.lower() == "q":
         break
@@ -79,18 +80,19 @@ while True:
         msg=bytes(data)
 
     if message.lower() == "i":
+        # init mode
         #aaaaAsBBmI
         strut =  input("strut_id: ")
         cnta = input("a length(mm): ")
         cntb = input("b length(mm): ")
-        data = f"{cnta:0>4}A{strut_id}BB0I".encode()
+        data = f"{int(int(cnta)*23.5):0>4}A{strut_id}BB0I".encode()
         msg=bytes(data)
         
         sock.sendto(
                 msg,
                 (ARDUINO_IP, ARDUINO_PORT)
             )
-        data = f"{cntb:0>4}A{strut_id}BB1I".encode()
+        data = f"{int(int(cntb)*23.5):0>4}A{strut_id}BB1I".encode()
         msg=bytes(data)
         
 
