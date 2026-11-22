@@ -2,6 +2,8 @@
 import socket
 import time
 
+
+
 ARDUINO_IP = "192.168.0.255"  # broad cast id
 ARDUINO_PORT = 52311
 
@@ -9,7 +11,7 @@ sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 sock.setsockopt(socket.SOL_SOCKET,socket.SO_BROADCAST,1)
 
 
-print('programmed gait')
+print('Programmed gait - Hasith Perera')
 
 gait_file = 'gait_ahe.gait'
 stop_delay = 4
@@ -23,7 +25,6 @@ stored_cmd = len(file_data)
 print(f'steps read: {stored_cmd}')
 
 
-
 def decode_cmd(str_in):
     # print(str_in)
     chars = list(str_in)
@@ -33,14 +34,22 @@ def decode_cmd(str_in):
     
     # decode cmd and send required packet
     if chars[0] == 'd':
-        print("# sleep delay")
-        time.sleep(stop_delay)
+        print("# sleep !!")
+        if (chars[1] == 's'):
+            time.sleep(0.1)
+        else:
+            time.sleep(stop_delay)
         print("# wake up !! ")
         return 0
 
     if (chars[0] == '#'):
-        print("comment")
+        return 0
+        # print("comment")
 
+    # Halt packet
+    if (chars[0] == 'h'):
+        data = [65, 30, 67, 67, 68,68,78,78,78,72]
+        return bytes(data)
 
     if chars[0] == 'r':
         print(chars)
@@ -49,12 +58,16 @@ def decode_cmd(str_in):
         data = [50, 50, 67, 67, 68,68,78,78,ord('A'),ord('R')]
         return bytes(data)
 
-    if (chars[0] == 'e' or chars[0] == '\n') :
-        print('Move reached the end')
+    # skip new lines
+    if(chars[0] == '\n'):
+        return 0
+    
+    if (chars[0] == 'e') :
+        print('# Stop')
         return 0
 
     int_str = str_in.split(',')
-    print("int len:",len(int_str))
+    print("# int len:",len(int_str))
     data = [250, 150, 90, 90, 90,68,78,78,78,78]
     j = 0
     for int_text in int_str:
@@ -64,7 +77,7 @@ def decode_cmd(str_in):
 
 
     if (len(int_str) == 6):
-        print("move sent valid")
+        print(f"# valid move. {int_str}\n")
         return bytes(data)
 
     return 0
@@ -73,7 +86,9 @@ def decode_cmd(str_in):
 
 
 for line in file_data:
-    print(f'cmd str:{line}')
+    # print(f'cmd str:{line}')
+
+    # skip over comments
     if line[0]=='#':
         continue
 
