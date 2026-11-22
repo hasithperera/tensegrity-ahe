@@ -85,14 +85,14 @@ while True:
         strut =  input("strut_id: ")
         cnta = input("a length(mm): ")
         cntb = input("b length(mm): ")
-        data = f"{int(int(cnta)*23.5):0>4}A{strut_id}BB0I".encode()
+        data = f"{int(int(cnta)*23.33):0>4}A{strut_id}BB0I".encode()
         msg=bytes(data)
         
         sock.sendto(
                 msg,
                 (ARDUINO_IP, ARDUINO_PORT)
             )
-        data = f"{int(int(cntb)*23.5):0>4}A{strut_id}BB1I".encode()
+        data = f"{int(int(cntb)*23.33):0>4}A{strut_id}BB1I".encode()
         msg=bytes(data)
         
 
