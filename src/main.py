@@ -27,10 +27,24 @@ while True:
     msg=bytes(data)
     message = input(f"{strut_id}>")
 
+    csv_line = message.split(',')
+    if (len(csv_line)==6):
+        print('# fill move cmd')
+        i = 0 
+        for int_txt in csv_line:
+            
+            data[i] = int(int_txt)
+            print(i,data[i])
+            i = i + 1
+        print(msg)
+        data[9] = 78 # change to make it move non H
+        msg=bytes(data)
+    print(msg)
 
     try:
         msg_int = int(message)
-        
+
+        print('passed int to single int')
         # test packet compatibility individual testing of motors
         data[7] = ord(f'{strut_id}')
         if (msg_int>=1000):
@@ -79,23 +93,33 @@ while True:
         print('Record state')
         msg=bytes(data)
 
+    if message.lower() == "c":
+        data = [200, 200, 200, 200, 200,200,78,78,78,78]
+        print('Record state')
+        msg=bytes(data)
+    if message.lower() == "g":
+        data = [130, 150, 170, 190, 184,200,78,78,78,78]
+        print('Record state')
+        msg=bytes(data)
+
     if message.lower() == "i":
         # init mode
         #aaaaAsBBmI
         strut =  input("strut_id: ")
         cnta = input("a length(mm): ")
         cntb = input("b length(mm): ")
-        data = f"{int(int(cnta)*23.33):0>4}A{strut_id}BB0I".encode()
+        data = f"{int(int(cnta)*23.33):0>4}A{int(strut)}BB0I".encode()
         msg=bytes(data)
         
         sock.sendto(
                 msg,
                 (ARDUINO_IP, ARDUINO_PORT)
             )
-        data = f"{int(int(cntb)*23.33):0>4}A{strut_id}BB1I".encode()
+        data = f"{int(int(cntb)*23.33):0>4}A{int(strut)}BB1I".encode()
         msg=bytes(data)
         
 
+    print('send data')
     # Send UDP packet
     sock.sendto(
         msg,
