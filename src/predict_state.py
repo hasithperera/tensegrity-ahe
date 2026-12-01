@@ -10,15 +10,27 @@ import paho.mqtt.client as mqtt
 import time 
 from udp_plotter import fwd_exp_id
 
-BROKER = "192.168.1.9"
+BROKER = "192.168.0.100"
 PORT = 1883
-TOPIC = "ahe/0/PID"
+TOPIC = "ahe/0/acc"
 
 
-log_file = './data/PID_log_mqtt_{}.csv'
+log_file = './data/mqtt_log_{}.csv'
 exp_id_log = './data/expid.log'
 
+strut_orientation = [0,0,0] #stores what motor is touching the ground
+last_motor_calib = [0,0,0,0,0,0]
+robot_state = [0,0,0,0,0,0]
 
+
+global_state = [0,0,0,0,0,0]
+
+def fill_state(msg_data):
+    global global_state
+    ext_data = msg_data.split(',')
+    global_state[int(ext_data[0])*2] = int(int(ext_data[1])/23.33)
+    global_state[int(ext_data[0])*2+1] = int(int(ext_data[2])/23.3)
+    print(global_state)
 
 
 # Called when connected to broker
@@ -29,6 +41,7 @@ def on_connect(client, userdata, flags, reason_code, properties):
     print(f"Subscribed to {TOPIC}")
 
 # Called when a message arrives
+
 
 
 
@@ -43,8 +56,11 @@ if __name__=='__main__':
 
         def on_message(client, userdata, msg):
             # print(f"Topic: {msg.topic}")
-            print(f"mqtt:{msg.payload.decode('utf-8')}")
-            fp.write(f"{time.time()},{msg.payload.decode('utf-8')}\n")
+            msg_data = msg.payload.decode('utf-8')
+            # if (msg.topic == 'ahe/state'):
+            #         fill_state(msg_data)
+            print(f"{msg.topic}:{msg.payload.decode('utf-8')}")
+            fp.write(f"{time.time()},{msg.payload.decode('utf-8')},{msg.topic}\n")
 
         client.on_connect = on_connect
         client.on_message = on_message

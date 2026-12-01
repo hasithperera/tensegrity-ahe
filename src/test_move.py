@@ -64,7 +64,7 @@ with open(gait_file,'r+') as fp:
     # print(file_data)
 
 stored_cmd = len(file_data)
-print(f"# file:{file_data}")
+print(f"# file:{gait_file}")
 print(f'# steps read: {stored_cmd}')
 
 
