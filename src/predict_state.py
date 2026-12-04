@@ -10,9 +10,9 @@ import paho.mqtt.client as mqtt
 import time 
 from udp_plotter import fwd_exp_id
 
-BROKER = "192.168.1.9"
+BROKER = "127.0.0.1"
 PORT = 1883
-TOPIC = "ahe/0/PID"
+TOPIC = "#"
 
 
 log_file = './data/PID_log_mqtt_{}.csv'
@@ -43,7 +43,17 @@ if __name__=='__main__':
 
         def on_message(client, userdata, msg):
             # print(f"Topic: {msg.topic}")
+            
+            if  'acc' in msg.topic:
+                if 'json' in msg.topic:
+                    return
+                data = msg.payload.decode('utf-8').split(',')
+                client.publish(f"{msg.topic}/json", f'{{"x":{data[0]},"y":{data[1]},"z":{data[2]}}}')
+
+
+            
             print(f"mqtt:{msg.payload.decode('utf-8')}")
+            
             fp.write(f"{time.time()},{msg.payload.decode('utf-8')}\n")
 
         client.on_connect = on_connect
